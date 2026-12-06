@@ -1,240 +1,245 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion } from 'motion/react';
-import { Play, Pause, RotateCcw, Coffee, Brain, ChevronRight, Video, VideoOff } from 'lucide-react';
-import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Play, Pause, RotateCcw, Coffee, Brain, Armchair, Video, VideoOff } from 'lucide-react';
+import { useEyeTracker } from './useEyeTracker';
+import { useAlarm } from './useAlarm';
 
 const PRESETS = [
-  { id: 'pomodoro', label: 'Pomodoro', minutes: 25, icon: Brain },
-  { id: 'short', label: 'Short Break', minutes: 5, icon: Coffee },
-  { id: 'long', label: 'Long Break', minutes: 15, icon: Coffee },
-];
+  { id: 'pomodoro', label: 'Focus', minutes: 25, icon: Brain },
+  { id: 'short', label: 'Short break', minutes: 5, icon: Coffee },
+  { id: 'long', label: 'Long break', minutes: 15, icon: Armchair },
+] as const;
+
+type PresetId = (typeof PRESETS)[number]['id'];
+type TimerMode = 'idle' | 'running' | 'paused' | 'done';
+
+const ALARM_SRC = `${import.meta.env.BASE_URL}music.mp3`;
+const RADIUS = 120;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+const minutesOf = (id: PresetId) => PRESETS.find((p) => p.id === id)!.minutes;
+
+function formatTime(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 export default function App() {
-  // --- 오디오 관련 ---
-  const audioRef = useRef(new Audio('music.mp3'));
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [presetId, setPresetId] = useState<PresetId>('pomodoro');
+  const [totalMs, setTotalMs] = useState(minutesOf('pomodoro') * 60_000);
+  const [remainingMs, setRemainingMs] = useState(totalMs);
+  const [mode, setMode] = useState<TimerMode>('idle');
+  const [completed, setCompleted] = useState(0);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [pausedByDrowsiness, setPausedByDrowsiness] = useState(false);
 
-  // --- 기존 타이머 상태 ---
-  const [timeLeft, setTimeLeft] = useState(25 * 60);
-  const [totalTime, setTotalTime] = useState(25 * 60);
-  const [isActive, setIsActive] = useState(false);
-  const [activePreset, setActivePreset] = useState('pomodoro');
-  const timerRef = useRef(null);
+  // The timer counts down to a fixed end time, so it never drifts the way a 1s setInterval does.
+  const endAtRef = useRef(0);
 
-  // --- 웹캠 및 AI 상태/Ref ---
-  const [isOnVideo, setIsOnVideo] = useState(false)
-  const videoRef = useRef(null);
-  const landmarkerRef = useRef(null);
-  const [isWebcamReady, setIsWebcamReady] = useState(false);
-  
-  // --- [중요] 2초 카운트를 위한 Ref ---
-  const closedDurationRef = useRef(0); // 눈을 감은 지속 시간 (ms)
-  const lastTimestampRef = useRef(performance.now()); // 이전 프레임 시간
+  const { videoRef, status, isDrowsy, closedProgress, error } = useEyeTracker({ enabled: cameraOn });
+  useAlarm(ALARM_SRC, isDrowsy);
 
-  // 테스트 함수
-  // 테스트용 함수: 졸음 상황 강제 발생
-const handleTestAlert = () => {
-  console.log("--- 테스트 모드: 졸음 상황 시뮬레이션 시작 ---");
-  
-  setIsPlaying(!isPlaying);
-  setIsActive(!isActive);
-  
-};
+  const start = useCallback(() => {
+    endAtRef.current = Date.now() + remainingMs;
+    setMode('running');
+  }, [remainingMs]);
 
-  // 오디오 재생/정지 제어
-  useEffect(() => {
-    if (isPlaying) {
-      audioRef.current.play().catch(e => console.log("재생 실패: ", e));
-      audioRef.current.loop = true; // 알람이니 반복 재생
-    } else {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0; // 정지 시 처음으로
-    }
-  }, [isPlaying]);
-
-  // AI 초기화
-  useEffect(() => {
-    async function initAI() {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm"
-      );
-      const landmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
-          delegate: "GPU",
-        },
-        outputFaceBlendshapes: true,
-        runningMode: "VIDEO",
-        numFaces: 1,
-      });
-      landmarkerRef.current = landmarker;
-    }
-    initAI();
+  const pause = useCallback(() => {
+    setRemainingMs(Math.max(0, endAtRef.current - Date.now()));
+    setMode('paused');
   }, []);
 
-  // 비디오 끄기
-  useEffect(() => {
-    if (isOnVideo) {
-      startWebcam();
-    } else {
-      // 비디오 끄기 로직
-      if (videoRef.current && videoRef.current.srcObject) {
-        const tracks = videoRef.current.srcObject.getTracks();
-        tracks.forEach(track => track.stop()); // 1. 트랙 정지
-        videoRef.current.srcObject = null;      // 2. 참조 제거
-      }
-      setIsWebcamReady(false);                 // 3. 상태 초기화
-    }
-  }, [isOnVideo]);
+  const reset = useCallback(
+    (id: PresetId = presetId) => {
+      const ms = minutesOf(id) * 60_000;
+      setTotalMs(ms);
+      setRemainingMs(ms);
+      setMode('idle');
+      setPausedByDrowsiness(false);
+    },
+    [presetId],
+  );
 
-  const startWebcam = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadeddata = () => {
-          setIsWebcamReady(true);
-          lastTimestampRef.current = performance.now();
-          predictWebcam();
-        };
-      }
-    } catch (err) {
-      console.error("웹캠 접근 실패:", err);
-    }
+  const selectPreset = (id: PresetId) => {
+    setPresetId(id);
+    reset(id);
   };
 
-  const predictWebcam = useCallback(() => {
-    const now = performance.now();
-    const deltaTime = now - lastTimestampRef.current; // 프레임 간 간격 (ms)
-    lastTimestampRef.current = now;
-
-    if (videoRef.current && landmarkerRef.current && videoRef.current.readyState >= 2) {
-      const results = landmarkerRef.current.detectForVideo(videoRef.current, now);
-
-      if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
-        const categories = results.faceBlendshapes[0].categories;
-        const blinkLeft = categories.find(c => c.categoryName === "eyeBlinkLeft")?.score || 0;
-        const blinkRight = categories.find(c => c.categoryName === "eyeBlinkRight")?.score || 0;
-        const avgBlink = (blinkLeft + blinkRight) / 2;
-
-        // --- 2초 감지 로직 ---
-        if (avgBlink > 0.5) {
-          // 눈을 감고 있는 상태면 시간 누적
-          closedDurationRef.current += deltaTime;
-          
-          if (closedDurationRef.current >= 1500) { // 3000ms = 3초
-            console.log("1초 경과: 졸음 감지!");
-            setIsPlaying(true); // 음악 재생
-            toggleTimer()
-          }
-        } else {
-          // 눈을 뜨면 즉시 카운트 초기화 및 음악 정지
-          closedDurationRef.current = 0;
-          setIsPlaying(false); 
-        }
-      }
-    }
-    requestAnimationFrame(predictWebcam);
-  }, []);
-
-  // 타이머 로직 (기존 유지)
+  // Tick.
   useEffect(() => {
-    if (isActive && timeLeft > 0) {
-      timerRef.current = setInterval(() => setTimeLeft((prev) => prev - 1), 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    if (mode !== 'running') return;
+    const tick = () => {
+      const left = endAtRef.current - Date.now();
+      if (left <= 0) {
+        setRemainingMs(0);
+        setMode('done');
+        if (presetId === 'pomodoro') setCompleted((n) => n + 1);
+      } else {
+        setRemainingMs(left);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [mode, presetId]);
+
+  // Eyes closed too long → pause and sound the alarm. Eyes open again → resume where you left off.
+  useEffect(() => {
+    if (isDrowsy && mode === 'running') {
+      pause();
+      setPausedByDrowsiness(true);
+    } else if (!isDrowsy && pausedByDrowsiness) {
+      setPausedByDrowsiness(false);
+      if (mode === 'paused') start();
     }
-    return () => clearInterval(timerRef.current);
-  }, [isActive, timeLeft]);
+  }, [isDrowsy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Show the countdown in the browser tab.
+  useEffect(() => {
+    document.title = mode === 'running' || mode === 'paused' ? `${formatTime(remainingMs)} · Focus Flow` : 'Focus Flow';
+  }, [mode, remainingMs]);
 
-  const toggleTimer = () => setIsActive(!isActive);
-  const resetTimer = useCallback(() => {
-    setIsActive(false);
-    const preset = PRESETS.find(p => p.id === activePreset);
-    if (preset) {
-      setTimeLeft(preset.minutes * 60);
-      setTotalTime(preset.minutes * 60);
-    }
-  }, [activePreset]);
+  // Space toggles the timer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      if (mode === 'running') pause();
+      else if (mode === 'done') reset();
+      else start();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, pause, reset, start]);
 
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
+  const progress = totalMs > 0 ? 1 - remainingMs / totalMs : 0;
+  const offset = CIRCUMFERENCE * (1 - progress);
 
-  const progress = ((totalTime - timeLeft) / totalTime) * 100;
-  const radius = 120;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (progress / 100) * circumference;
+  const statusLabel = isDrowsy
+    ? 'Wake up!'
+    : mode === 'running'
+      ? PRESETS.find((p) => p.id === presetId)!.label
+      : mode === 'paused'
+        ? 'Paused'
+        : mode === 'done'
+          ? 'Done'
+          : 'Ready';
+
+  const cameraLabel = {
+    off: 'Drowsiness guard off',
+    starting: 'Starting camera…',
+    'no-face': 'Looking for your face',
+    tracking: 'Watching for drowsiness',
+    error: error ?? 'Camera error',
+  }[status];
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${isDrowsy ? 'is-drowsy' : ''}`}>
       <main className="main-content">
-        
-        {/* 웹캠 화면 */}
-        <div className="webcam-card">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className={`webcam-video ${isPlaying ? 'drowsy' : ''}`}
-          />
-          {isPlaying && (
-            <div className="alert-overlay">
-              <span className="alert-text">WAKE UP!</span>
-            </div>
-          )}
-          {!isWebcamReady && (
-            <div className="loading-text">Camera is Off</div>
-          )}
-        </div>
+        <header className="app-header">
+          <h1 className="app-title">Focus Flow</h1>
+          <p className="app-subtitle">
+            {completed > 0 ? `${completed} focus session${completed > 1 ? 's' : ''} done today` : 'Stay focused. Stay awake.'}
+          </p>
+        </header>
 
-        {/* 타이머 서클 */}
+        <nav className="preset-group" aria-label="Timer presets">
+          {PRESETS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => selectPreset(id)}
+              className={`preset-btn ${presetId === id ? 'is-selected' : ''}`}
+            >
+              <Icon size={14} />
+              {label}
+            </button>
+          ))}
+        </nav>
+
         <div className="timer-section">
-          <svg className="timer-svg">
-            <circle cx="160" cy="160" r={radius} stroke="currentColor" strokeWidth="8" fill="transparent" className="circle-bg" />
+          <svg className="timer-svg" viewBox="0 0 320 320">
+            <circle cx="160" cy="160" r={RADIUS} strokeWidth="8" fill="none" className="circle-bg" />
             <motion.circle
-              cx="160" cy="160" r={radius} stroke="currentColor" strokeWidth="8" fill="transparent"
-              strokeDasharray={circumference}
+              cx="160"
+              cy="160"
+              r={RADIUS}
+              strokeWidth="8"
+              fill="none"
+              strokeLinecap="round"
+              strokeDasharray={CIRCUMFERENCE}
+              initial={false}
               animate={{ strokeDashoffset: offset }}
+              transition={{ duration: 0.3, ease: 'linear' }}
               className="circle-progress"
             />
           </svg>
           <div className="timer-display">
-            <motion.span key={timeLeft} className="time-numbers">
-              {formatTime(timeLeft)}
-            </motion.span>
-            <span className={`status-label ${isPlaying ? 'alert' : ''}`}>
-              {isPlaying ? 'Drowsy Alert' : (isActive ? 'Focusing' : 'Paused')}
-            </span>
+            <span className="time-numbers">{formatTime(remainingMs)}</span>
+            <span className={`status-label ${isDrowsy ? 'alert' : ''}`}>{statusLabel}</span>
           </div>
         </div>
 
-        {/* 컨트롤 버튼 */}
         <div className="controls-group">
-          <button onClick={resetTimer} className="btn-icon">
-            <RotateCcw size={24} />
+          <button type="button" onClick={() => reset()} className="btn btn-secondary" aria-label="Reset timer">
+            <RotateCcw size={22} />
           </button>
-          
           <button
-            onClick={()=>{toggleTimer(),console.log(`btn-play-pause ${isActive ? 'active' : 'paused'}`)}}
-            className={`btn-play-pause ${isActive ? 'active' : 'paused'}`}
+            type="button"
+            onClick={mode === 'running' ? pause : mode === 'done' ? () => reset() : start}
+            className={`btn btn-primary ${mode === 'running' ? 'is-active' : ''}`}
+            aria-label={mode === 'running' ? 'Pause' : 'Start'}
           >
-            {isActive ? <Pause size={32} fill="currentColor" /> : <Play size={32} fill="currentColor" style={{marginLeft: '4px'}} />}
+            {mode === 'running' ? (
+              <Pause size={30} fill="currentColor" />
+            ) : mode === 'done' ? (
+              <RotateCcw size={28} />
+            ) : (
+              <Play size={30} fill="currentColor" style={{ marginLeft: 4 }} />
+            )}
           </button>
-
-          {/* Camera Toggle Button */}
           <button
-            onClick={()=>{setIsOnVideo(!isOnVideo), console.log(`btn-video ${isOnVideo ? 'active' : 'paused'}`)}}
-            className={`btn-video ${isOnVideo ? 'active' : 'paused'}`}
+            type="button"
+            onClick={() => setCameraOn((on) => !on)}
+            className={`btn btn-secondary ${cameraOn ? 'is-on' : ''}`}
+            aria-label={cameraOn ? 'Turn off drowsiness guard' : 'Turn on drowsiness guard'}
           >
-            {isOnVideo ? <VideoOff size={32} fill="currentColor" /> : <Video size={32} fill="currentColor"/>}
+            {cameraOn ? <Video size={22} /> : <VideoOff size={22} />}
           </button>
-
-
         </div>
+
+        <section className={`webcam-card ${cameraOn ? 'is-on' : ''}`}>
+          <div className="webcam-frame">
+            <video ref={videoRef} autoPlay muted playsInline className="webcam-video" />
+            {!cameraOn && <div className="webcam-placeholder"><VideoOff size={18} /></div>}
+            <AnimatePresence>
+              {isDrowsy && (
+                <motion.div
+                  className="alert-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                >
+                  <span className="alert-text">WAKE UP!</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+          <div className="webcam-info">
+            <span className={`webcam-status status-${status}`}>
+              <span className="status-dot" />
+              {cameraLabel}
+            </span>
+            <div className="eye-meter" aria-hidden>
+              <div className="eye-meter-fill" style={{ width: `${closedProgress * 100}%` }} />
+            </div>
+            <span className="webcam-hint">
+              {cameraOn ? 'Close your eyes for 1.5s and the timer pauses with an alarm.' : 'Turn on the camera to pause the timer when you doze off.'}
+            </span>
+          </div>
+        </section>
       </main>
     </div>
   );

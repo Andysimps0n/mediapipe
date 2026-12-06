@@ -1,5 +1,7 @@
 {
-  "name": "Click Interval Timer",
-  "description": "Measures the time in milliseconds between consecutive button clicks.",
-  "requestFramePermissions": []
+  "name": "Stay",
+  "description": "A stopwatch challenge that ends when your eyes stay closed.",
+  "requestFramePermissions": [
+    "camera"
+  ]
 }

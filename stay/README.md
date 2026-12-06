@@ -1,20 +1,18 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Stay
 
-# Run and deploy your AI Studio app
+How long can you keep your eyes open? Start the stopwatch, turn on the camera, and the run ends when your eyes stay closed for 1.5 seconds (or when you press stop). Your best time is saved in the browser.
 
-This contains everything you need to run your app locally.
+## Run locally
 
-View your app in AI Studio: https://ai.studio/apps/7e6b1341-2a82-4951-a180-93da7fc9aa8c
+```bash
+npm install
+npm run dev
+```
 
-## Run Locally
+## Files
 
-**Prerequisites:**  Node.js
+- `src/App.tsx`: stopwatch, countdown, best score and UI
+- `src/useEyeTracker.ts`: webcam + MediaPipe Face Landmarker (same hook as `hey`)
+- `src/useAlarm.ts`: loops `public/music.mp3` while your eyes are closed during a run
 
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Shortcut: **Space** starts or stops a run.

@@ -1,99 +1,127 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
 
+:root {
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --muted: #a1a1aa;
+  --soft: #71717a;
+  --line: #e4e4e7;
+  --track: #ececee;
+  --alert: #ef4444;
+}
 
-/* 기본 레이아웃 및 배경 */
+@layer base {
+  body {
+    @apply antialiased;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+}
+
+/* Layout */
 .app-container {
   min-height: 100vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
-  background-color: #fafafa;
-  font-family: sans-serif;
+  padding: 2rem 1.5rem;
+  transition: background-color 0.4s ease;
+}
+
+.app-container.is-drowsy {
+  background-color: #fef2f2;
 }
 
 .main-content {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
+  gap: 1.75rem;
   width: 100%;
-  max-width: 28rem;
+  max-width: 26rem;
 }
 
-/* 웹캠 섹션 */
-.webcam-card {
-  position: relative;
-  width: 12rem;
-  height: 12rem;
-  background-color: #e4e4e7;
-  border-radius: 1rem;
-  overflow: hidden;
-  border: 4px solid #ffffff;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+/* Header */
+.app-header {
+  text-align: center;
 }
 
-.webcam-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scaleX(-1);
-  transition: opacity 0.3s ease;
-}
-
-.webcam-video.drowsy {
-  opacity: 0.5;
-}
-
-.alert-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(239, 68, 68, 0.2);
-}
-
-.alert-text {
-  color: #dc2626;
-  font-weight: 700;
-  animation: bounce 1s infinite;
-}
-
-.loading-text {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.app-title {
   font-size: 0.75rem;
-  color: #71717a;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
 }
 
-/* 타이머 서클 섹션 */
+.app-subtitle {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--soft);
+}
+
+/* Presets */
+.preset-group {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.preset-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--soft);
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.preset-btn:hover {
+  color: var(--ink);
+}
+
+.preset-btn.is-selected {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Timer ring */
 .timer-section {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: min(20rem, 80vw);
+  aspect-ratio: 1;
 }
 
 .timer-svg {
-  width: 20rem;
-  height: 20rem;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
 }
 
 .circle-bg {
-  color: #e4e4e7;
+  stroke: var(--line);
 }
 
 .circle-progress {
-  color: #18181b;
+  stroke: var(--ink);
+  transition: stroke 0.3s;
+}
+
+.is-drowsy .circle-progress {
+  stroke: var(--alert);
 }
 
 .timer-display {
@@ -106,125 +134,200 @@
 }
 
 .time-numbers {
-  font-size: 4.5rem;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
+  font-size: clamp(3rem, 15vw, 4.5rem);
   font-weight: 500;
   letter-spacing: -0.05em;
-  color: #18181b;
+  font-variant-numeric: tabular-nums;
 }
 
 .status-label {
-  font-size: 0.875rem;
-  font-weight: 500;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  margin-top: 0.5rem;
-  color: #a1a1aa;
+  color: var(--muted);
 }
 
 .status-label.alert {
-  color: #ef4444;
-  animation: pulse 2s infinite;
+  color: var(--alert);
+  animation: pulse 1s ease-in-out infinite;
 }
 
-/* 컨트롤 버튼 섹션 */
+/* Controls */
 .controls-group {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
-/* .btn-icon {
-  padding: 1rem;
-  border-radius: 1rem;
-  background-color: #f4f4f5;
-  color: #52525b;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s;
-} */
-
-.btn-icon:hover {
-  background-color: #e4e4e7;
-}
-
-.btn-icon:active {
-  transform: scale(0.95);
-}
-
-.btn-play-pause, .btn-video, .btn-icon {
-  width: 5rem;
-  height: 5rem;
-  border-radius: 1.5rem;
+.btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  border-radius: 1.5rem;
   cursor: pointer;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+  transition: background-color 0.2s, color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
 
-.btn-play-pause.active {
-  background-color: #18181b;
-  color: #ffffff;
-  border: none;
+.btn:active {
+  transform: scale(0.95);
 }
 
-.btn-play-pause.paused {
-  background-color: #ffffff;
-  color: #18181b;
-  border: 1px solid #e4e4e7;
+.btn:focus-visible,
+.preset-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 
-.btn-video.active {
-  background-color: #18181b;
-  color: #ffffff;
-  border: none;
-  
+.btn-primary {
+  width: 5.5rem;
+  height: 5.5rem;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 20px 25px -10px rgba(0, 0, 0, 0.25);
 }
 
-.btn-video.paused {
-  background-color: #ffffff;
-  color: #18181b;
-  border: 1px solid #e4e4e7;
+.btn-primary.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 25px -10px rgba(0, 0, 0, 0.08);
 }
 
-.test-button {
-  width: 100px;
-  height: 100px;
-  border-radius: 10px;
-  background-color: #dc2626;
+.btn-secondary {
+  width: 3.75rem;
+  height: 3.75rem;
+  background: var(--surface);
+  color: var(--soft);
+  border: 1px solid var(--line);
 }
 
-/* 애니메이션 정의 */
-@keyframes bounce {
-  0%, 100% { transform: translateY(-25%); }
-  50% { transform: translateY(0); }
+.btn-secondary:hover {
+  color: var(--ink);
 }
 
+.btn-secondary.is-on {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+/* Webcam card */
+.webcam-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.webcam-frame {
+  position: relative;
+  flex: none;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 0.875rem;
+  overflow: hidden;
+  background: var(--track);
+}
+
+.webcam-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.webcam-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--track);
+}
+
+.alert-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(239, 68, 68, 0.55);
+}
+
+.alert-text {
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  animation: shake 0.4s ease-in-out infinite;
+}
+
+.webcam-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.webcam-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.status-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-tracking .status-dot { background: #22c55e; }
+.status-starting .status-dot,
+.status-no-face .status-dot { background: #f59e0b; animation: pulse 1.2s infinite; }
+.status-error { color: var(--alert); }
+.status-error .status-dot { background: var(--alert); }
+
+.eye-meter {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.eye-meter-fill {
+  height: 100%;
+  background: var(--alert);
+  transition: width 0.1s linear;
+}
+
+.webcam-hint {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--soft);
+}
+
+/* Motion */
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .5; }
+  50% { opacity: 0.4; }
 }
 
-
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
 }
 
-@layer base {
-  body {
-    @apply bg-zinc-50 text-zinc-900 antialiased;
-    font-family: var(--font-sans);
-  }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-
-@layer components {
-  .timer-circle {
-    transition: stroke-dashoffset 0.1s linear;
-  }
-}
-
-
-
